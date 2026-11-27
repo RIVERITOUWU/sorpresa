@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Galaxia infinita 💚</title>
+<style>
+  :root{ --verde:#7CFC98; --verde-suave:#9FE8B8; --morado:#B9A2FF; }
+  *{ margin:0; padding:0; box-sizing:border-box; }
+  body{ overflow:hidden; background:#010a05; color:var(--verde-suave); font-family:Georgia,serif; }
+  canvas{ display:block; }
+  #ui{ position:fixed; inset:0; pointer-events:none; z-index:10; display:flex; flex-direction:column;
+      justify-content:space-between; padding:28px; opacity:0; transition:opacity 2.2s; }
+  #ui.visible{ opacity:1; }
+  .titulo{ text-align:center; margin-top:3vh; }
+  .titulo h1{
+    font-size:clamp(1.6rem,4.5vw,3rem); font-weight:400; letter-spacing:.2em;
+    background:linear-gradient(90deg,var(--verde),var(--morado)); -webkit-background-clip:text; background-clip:text;
+    color:transparent; animation:brillar 3.4s ease-in-out infinite alternate;
+  }
+  .titulo p{ margin-top:8px; font-style:italic; opacity:.85; color:#e6fff0; }
+  @keyframes brillar{
+    from{ filter:drop-shadow(0 0 10px rgba(124,252,152,.5)) drop-shadow(0 0 24px rgba(185,162,255,.25)); }
+    to  { filter:drop-shadow(0 0 18px rgba(124,252,152,.9)) drop-shadow(0 0 40px rgba(185,162,255,.6)); }
+  }
+  .barra{ display:flex; flex-direction:column; align-items:center; gap:14px; margin-bottom:1vh; }
+  .pista{ font-size:.8rem; letter-spacing:.3em; text-transform:uppercase; opacity:.55; text-align:center; }
+  #contador{ font-size:.85rem; opacity:.75; font-style:italic; text-align:center; }
+
+  /* intro */
+  #intro{ position:fixed; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center; justify-content:center;
+          pointer-events:none; text-align:center; transition:opacity 1.2s; }
+  #intro.fuera{ opacity:0; }
+  #intro h2{ font-weight:400; font-style:italic; font-size:clamp(1.4rem,4vw,2.4rem); letter-spacing:.15em; color:var(--morado);
+    text-shadow:0 0 24px rgba(185,162,255,.7); animation:aparece 1.6s ease-out both; }
+  #intro small{ margin-top:18px; font-size:.75rem; letter-spacing:.3em; opacity:.4; animation:aparece 2s 1s ease-out both; }
+  @keyframes aparece{ from{ opacity:0; transform:translateY(12px); } to{ opacity:1; transform:none; } }
+
+  /* botón de música */
+  #btnMusica{ position:fixed; right:18px; bottom:18px; z-index:40; width:44px; height:44px; border-radius:50%;
+              border:1px solid rgba(185,162,255,.6); background:rgba(1,10,5,.55); color:#e6fff0; font-size:1.2rem;
+              cursor:pointer; backdrop-filter:blur(4px); box-shadow:0 0 14px rgba(124,252,152,.35); }
+  #btnMusica:hover{ box-shadow:0 0 22px rgba(185,162,255,.7); }
+
+  /* botón adelantar */
+  #btnAdelantar{ position:fixed; right:72px; bottom:18px; z-index:40; width:44px; height:44px; border-radius:50%;
+                border:1px solid rgba(185,162,255,.6); background:rgba(1,10,5,.55); color:#e6fff0; font-size:1.1rem;
+                cursor:pointer; backdrop-filter:blur(4px); box-shadow:0 0 14px rgba(124,252,152,.35); }
+  #btnAdelantar:hover{ box-shadow:0 0 22px rgba(185,162,255,.7); }
+
+
+
+
+
+
+
+  /* visor de fotos */
+  #visor{ position:fixed; inset:0; z-index:30; background:rgba(1,10,5,.88); display:none; align-items:center;
+          justify-content:center; cursor:zoom-out; backdrop-filter:blur(6px); }
+  #visor.abierto{ display:flex; }
+  #visor img{ max-width:88vw; max-height:84vh; border:3px solid var(--morado); border-radius:8px;
+              box-shadow:0 0 60px rgba(124,252,152,.5), 0 0 120px rgba(185,162,255,.3); }
+  @media (prefers-reduced-motion:reduce){ .titulo h1{ animation:none; } }
+</style>
+<base target="_blank">
+</head>
+<body>
+
+<div id="intro"><h2>Para ti… 💚</h2><small>toca para saltar</small></div>
+<div id="ui">
+  <div class="titulo">
+    <h1>✦ feliz cumpleaños amur espero te guste :3 ✦</h1>
+    <p>te agradezco por sacarme una sonrisa todos los dias tanto a mi como personas cercanas a ti 🦎</p>
+  </div>
+  <div class="barra">
+    <span id="contador">Cada foto es una estrella de este anillo 💫</span>
+    <span class="pista">arrastra para girar · rueda para acercar · toca una foto para verla grande</span>
+  </div>
+</div>
+<div id="visor"><img alt="foto"></div>
+<button id="btnMusica" title="Música">🔊</button>
+<button id="btnAdelantar" title="Adelantar 10 segundos">⏩</button>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+/* ============================================================
+   ✏️ PERSONALIZA AQUÍ
+   ============================================================ */
+const FRASES = [
+  "te amu en cada universo",
+  "te amu 3 millones",
+  "Te amu guapa💚",
+  "Eres mi estrella más brillante",
+  "Cada día contigo es un regalo",
+  "Feliz cumpleaños, mi amor",
+  "Mi corazón late verde por ti 🦎",
+  "Eres mi planeta favorito ",
+  "te amu mi osita pardo ",
+  "¿US?"
+];
+
+const MUSICA = "musica/cancion.mp3";
+// 📸 TUS FOTOS ---------------------------------------------------------
+// A) Fotos de una carpeta: copia las fotos a la carpeta "fotos" (junto a este archivo)
+//    y escribe aquí SOLO el nombre de cada archivo.
+const CARPETA = "fotos/";
+const FOTOS_LOCALES = [
+  // "nosotros.png",
+];
+// B) Fotos por enlace (Google Drive, Imgur, Dropbox o cualquier enlace directo a una imagen).
+//    Google Drive: la foto debe estar compartida como "Cualquier persona con el enlace".
+const FOTOS_ENLACES = [
+  // "https://drive.google.com/file/d/XXXXXXXXXXXX/view?usp=sharing",
+  "https://i.pinimg.com/736x/a4/75/cd/a475cddc8e31dd9988c03caa73c45123.jpg",
+  "https://i.pinimg.com/736x/bc/ad/63/bcad63b16230956f333bb52345cacadb.jpg",
+  "https://i.pinimg.com/1200x/ce/4e/f5/ce4ef5f661dfc5e8cc0ab4fd1c71b69a.jpg",
+  "https://i.pinimg.com/736x/c7/34/1c/c7341ce9414e89e66090828980a1d5a5.jpg",
+  "https://i.pinimg.com/736x/bc/ab/33/bcab334447463cde832040c87e747463.jpg",
+  "https://i.pinimg.com/736x/0d/b6/4f/0db64f49a3a43f4c362056a280ebb4ac.jpg",
+  "https://i.pinimg.com/736x/9e/5b/7a/9e5b7aed5dea1513b66e4ce6b2e9566e.jpg",
+
+
+  "https://drive.google.com/file/d/1LQd-Sjkkd-oJEsxBhFxQgOq4jzb8czGQ/view?usp=drive_link",
+  "https://drive.google.com/file/d/1e3JieI7Uvp2c3UCCCEFkoYIFTpP1Qner/view?usp=drive_link",
+"https://drive.google.com/file/d/1IfN1tnu9kgiBYQYsXlYFOkVNKneqrgiP/view?usp=drive_link",
+"https://drive.google.com/file/d/1n_dAPo56vCEuU0xO0GaFtHlkjfTYX0UF/view?usp=drive_link",
+"https://drive.google.com/file/d/1hzVi48tzrC3c05I8ForE3qeJij2_ECp5/view?usp=drive_link",
+"https://drive.google.com/file/d/1ZnfcPdUiTUxiWr6kN5_Is6dPPI4FntvJ/view?usp=drive_link",
+"https://drive.google.com/file/d/1ousd8yvPXVK5WH_a4vC4ZbLFwWM45eme/view?usp=drive_link",
+"https://drive.google.com/file/d/1JGIryZu3s7JFFQ_i19UHAxGM0GvbWvBR/view?usp=drive_link",
+"https://drive.google.com/file/d/1hobJ2vB1wGJa_pqUXPOCGqUovMeWPF39/view?usp=drive_link",
+"https://drive.google.com/file/d/1pDIukswQl9A5INe2pRrKeGVmN9G82NbL/view?usp=drive_link",
+"https://drive.google.com/file/d/1UWf2BwrBpb0ccGzd_PEnCIp5lyqWvAqs/view?usp=drive_link",
+"https://drive.google.com/file/d/1236lyC_fTOV8zyijpjv54He8CiUNIUVy/view?usp=drive_link",
+"https://drive.google.com/file/d/1STZ3fsO7DhkVKsVaWr04s4U_H8KFyYfA/view?usp=drive_link",
+
+  // "https://i.imgur.com/abcd123.jpg",
+];
+// C) Ajustes
+const MIN_FOTOS = 40;       // marcos que se reparten por el universo
+const REPETIR_FOTOS = true; // si tienes menos fotos que marcos: true = se repiten; false = marcos vacíos
+const RADIO_FOTOS = 52;     // qué tan lejos del corazón flotan
+
+// Convierte enlaces de Drive / Dropbox al enlace directo de la imagen
+const AVISOS = [];
+function normalizarUrl(u){
+  u = u.trim();
+  let m = u.match(/drive\.google\.com\/file\/d\/([\w-]+)/) || u.match(/drive\.google\.com\/(?:open|uc)\?[^#]*id=([\w-]+)/);
+  if(m) return 'https://lh3.googleusercontent.com/d/' + m[1] + '=w1600';
+  if(/photos\.app\.goo\.gl|photos\.google\.com\/share/.test(u)){
+    AVISOS.push('⚠️ Los enlaces de Google Fotos no son imágenes. Sube la foto a Google Drive (compartida con el enlace) o descárgala a la carpeta "fotos".');
+    return null;
+  }
+  if(/dropbox\.com/.test(u)) return u.replace('www.dropbox.com','dl.dropboxusercontent.com').replace(/[?&]dl=0/,'');
+  return u;
+}
+const FOTOS = [
+  ...FOTOS_LOCALES.map(n => CARPETA + encodeURI(n)),
+  ...FOTOS_ENLACES.map(normalizarUrl).filter(Boolean)
+];
+
+const VERDE = 0x7CFC98, MORADO = 0xB9A2FF;
+const clamp = (v,a=0,b=1)=>Math.min(b,Math.max(a,v));
+const lerp  = (a,b,t)=>a+(b-a)*t;
+const easeElastic = x => x<=0?0:x>=1?1:Math.pow(2,-10*x)*Math.sin((x*10-.75)*2*Math.PI/3)+1;
+const easeBack = x => { const c=1.70158+1; return 1+c*Math.pow(x-1,3)+(c-1)*Math.pow(x-1,2); };
+const easeInOut = x => x<.5 ? 4*x*x*x : 1-Math.pow(-2*x+2,3)/2;
+
+/* ============================================================
+   ESCENA
+   ============================================================ */
+const ESCENA = new THREE.Scene();
+ESCENA.fog = new THREE.FogExp2(0x010a05, 0.0016);
+const CAMARA = new THREE.PerspectiveCamera(60, innerWidth/innerHeight, .1, 2000);
+CAMARA.position.set(0, 60, 215);
+
+const RENDER = new THREE.WebGLRenderer({ antialias:true });
+RENDER.setSize(innerWidth, innerHeight);
+RENDER.setPixelRatio(Math.min(devicePixelRatio, 2));
+document.body.appendChild(RENDER.domElement);
+
+const CONTROLES = new THREE.OrbitControls(CAMARA, RENDER.domElement);
+CONTROLES.enableDamping = true; CONTROLES.dampingFactor = .06; CONTROLES.enablePan = false;
+CONTROLES.minDistance = 18; CONTROLES.maxDistance = 140; CONTROLES.autoRotateSpeed = .5;
+CONTROLES.addEventListener('start', ()=> CONTROLES.autoRotate = false);
+
+addEventListener('resize', ()=>{
+  CAMARA.aspect = innerWidth/innerHeight; CAMARA.updateProjectionMatrix();
+  RENDER.setSize(innerWidth, innerHeight);
+});
+
+ESCENA.add(new THREE.AmbientLight(0x1a3d24, 2.2));
+const luzCorazon = new THREE.PointLight(VERDE, 2.4, 220); luzCorazon.position.set(0, 6, 0); ESCENA.add(luzCorazon);
+const luzMorada = new THREE.PointLight(MORADO, 1.8, 160); luzMorada.position.set(0, -8, 14); ESCENA.add(luzMorada);
+const luzFill = new THREE.DirectionalLight(0x9FE8B8, .6); luzFill.position.set(30, 40, 20); ESCENA.add(luzFill);
+
+/* ============================================================
+   CORAZÓN — degradado verde → morado, destellos y latido
+   ============================================================ */
+function formaCorazon(){
+  const s = new THREE.Shape();
+  s.moveTo(25, 25);
+  s.bezierCurveTo(25, 25, 20, 0, 0, 0);
+  s.bezierCurveTo(-30, 0, -30, 35, -30, 35);
+  s.bezierCurveTo(-30, 55, -10, 77, 25, 95);
+  s.bezierCurveTo(60, 77, 80, 55, 80, 35);
+  s.bezierCurveTo(80, 35, 80, 0, 50, 0);
+  s.bezierCurveTo(35, 0, 25, 25, 25, 25);
+  return s;
+}
+const geoCorazon = new THREE.ExtrudeGeometry(formaCorazon(), {
+  depth: 26, bevelEnabled: true, bevelThickness: 10, bevelSize: 9, bevelSegments: 10, steps: 2, curveSegments: 40
+});
+geoCorazon.center(); geoCorazon.rotateZ(Math.PI); geoCorazon.scale(.13, .13, .13);
+geoCorazon.computeBoundingBox();
+{ // color por altura: verde abajo, morado arriba
+  const pos = geoCorazon.attributes.position, bb = geoCorazon.boundingBox;
+  const cols = new Float32Array(pos.count*3), cv = new THREE.Color(0x2FBF5A), cr = new THREE.Color(MORADO), c = new THREE.Color();
+  for(let i=0;i<pos.count;i++){
+    const t = clamp((pos.getY(i)-bb.min.y)/(bb.max.y-bb.min.y));
+    c.copy(cv).lerp(cr, Math.pow(t,1.4)*.9); cols[i*3]=c.r; cols[i*3+1]=c.g; cols[i*3+2]=c.b;
+  }
+  geoCorazon.setAttribute('color', new THREE.BufferAttribute(cols,3));
+}
+const corazon = new THREE.Mesh(geoCorazon, new THREE.MeshStandardMaterial({
+  vertexColors:true, emissive:0x0d3a1c, emissiveIntensity:.9, roughness:.28, metalness:.3
+}));
+const destellos = new THREE.Points(geoCorazon, new THREE.PointsMaterial({
+  color:0xE6DCFF, size:.16, transparent:true, opacity:.55, blending:THREE.AdditiveBlending, depthWrite:false
+}));
+const grupoCorazon = new THREE.Group(); grupoCorazon.add(corazon, destellos);
+grupoCorazon.scale.setScalar(.001);
+ESCENA.add(grupoCorazon);
+
+function texBrillo(){
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const x = c.getContext('2d'), g = x.createRadialGradient(64,64,0,64,64,64);
+  g.addColorStop(0,'rgba(255,255,255,1)'); g.addColorStop(.25,'rgba(255,255,255,.35)'); g.addColorStop(1,'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0,0,128,128);
+  return new THREE.CanvasTexture(c);
+}
+const TB = texBrillo();
+const brilloV = new THREE.Sprite(new THREE.SpriteMaterial({ map:TB, color:VERDE, transparent:true, opacity:.55, blending:THREE.AdditiveBlending, depthWrite:false }));
+const brilloR = new THREE.Sprite(new THREE.SpriteMaterial({ map:TB, color:MORADO,  transparent:true, opacity:.4,  blending:THREE.AdditiveBlending, depthWrite:false }));
+ESCENA.add(brilloV, brilloR);
+
+// anillos cruzados (verde y morado)
+const anillo = new THREE.Mesh(new THREE.TorusGeometry(14.5, .25, 12, 120), new THREE.MeshBasicMaterial({ color:VERDE, transparent:true, opacity:.5 }));
+anillo.rotation.x = Math.PI/2.4;
+const anillo2 = new THREE.Mesh(new THREE.TorusGeometry(17, .15, 12, 120), new THREE.MeshBasicMaterial({ color:MORADO, transparent:true, opacity:.4 }));
+anillo2.rotation.x = Math.PI/2.4; anillo2.rotation.y = .5;
+ESCENA.add(anillo, anillo2);
+
+// ondas de choque de la intro
+const ondas = [VERDE, MORADO].map((col,i)=>{
+  const m = new THREE.Mesh(new THREE.TorusGeometry(3, .14, 8, 90), new THREE.MeshBasicMaterial({ color:col, transparent:true, opacity:0 }));
+  m.rotation.x = Math.PI/2; ESCENA.add(m); return m;
+});
+
+/* ============================================================
+   SATÉLITES: fotos, frases, lagartijas, corazoncitos (aparecen tras la intro)
+   ============================================================ */
+const satelites = new THREE.Group(); satelites.scale.setScalar(.001); ESCENA.add(satelites);
+
+/* ----- FOTOS ----- */
+const grupoFotos = new THREE.Group(); satelites.add(grupoFotos);
+const cargadorTex = new THREE.TextureLoader(); cargadorTex.setCrossOrigin('anonymous');
+let fotosCargadas = 0;
+
+function planoFoto(textura, url, n){
+  const aspect = textura && textura.image ? textura.image.width/textura.image.height : 1, alto = 8.5;
+  const ancho = alto * clamp(aspect, .6, 1.6);
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(ancho, alto), new THREE.MeshBasicMaterial(
+    textura ? { map:textura, side:THREE.DoubleSide } : { color:0x14421f, side:THREE.DoubleSide }));
+  // reparto ordenado y parejo por todo el universo (espiral de Fibonacci sobre una esfera)
+  const total = Math.max(MIN_FOTOS, FOTOS.length);
+  const y = ((n+.5)/total*2-1)*.72, rr = Math.sqrt(1-y*y), ang = n*2.399963;
+  m.position.set(Math.cos(ang)*rr*RADIO_FOTOS, y*RADIO_FOTOS*.8, Math.sin(ang)*rr*RADIO_FOTOS);
+  const marco = new THREE.Mesh(new THREE.PlaneGeometry(ancho+.55, alto+.55),
+    new THREE.MeshBasicMaterial({ color: n%2 ? MORADO : VERDE, side:THREE.DoubleSide }));
+  marco.position.z = -.03; m.add(marco);
+  m.userData.url = url || null;
+  return m;
+}
+
+// Los marcos vacíos se quedan hasta que su foto carga bien; si una foto falla, su marco NO desaparece.
+const TOTAL = Math.max(MIN_FOTOS, FOTOS.length);
+const huecos = [];
+for(let i=0;i<TOTAL;i++){ huecos[i] = planoFoto(null, null, i); grupoFotos.add(huecos[i]); }
+
+let hayError = false;
+function avisar(msg, error){
+  const c = document.getElementById('contador');
+  c.textContent = msg; c.style.color = error ? '#ff9b9b' : ''; c.style.opacity = 1;
+}
+// si el sitio de la foto no permite usarla en 3D, se reintenta a través de un puente gratuito
+const puente = u => 'https://images.weserv.nl/?url=' + encodeURIComponent(u.replace(/^https?:\/\//,''));
+function ponerFoto(i, url, intento=0){
+  cargadorTex.load(intento===0 ? url : puente(url), tex=>{
+    grupoFotos.remove(huecos[i]);
+    huecos[i] = planoFoto(tex, url, i);
+    grupoFotos.add(huecos[i]);
+    if(i < FOTOS.length){ fotosCargadas++; if(!hayError) avisar('💜 ' + fotosCargadas + ' de ' + FOTOS.length + ' fotos cargadas'); }
+  }, undefined, ()=>{
+    if(intento===0 && /^https?:/.test(url)){ ponerFoto(i, url, 1); return; }
+    hayError = true;
+    console.warn('No se pudo cargar la foto:', url);
+    avisar('⚠️ No pude cargar "' + url + '". Revisa el nombre/enlace y abre la página con Live Server.', true);
+  });
+}
+FOTOS.forEach((url, i)=>{ if(i < TOTAL) ponerFoto(i, url); });
+if(REPETIR_FOTOS && FOTOS.length){
+  for(let i=FOTOS.length;i<TOTAL;i++) ponerFoto(i, FOTOS[i % FOTOS.length]);
+}
+if(AVISOS.length){ hayError = true; avisar(AVISOS[0], true); }
+if(location.protocol === 'file:' && FOTOS.length){ hayError = true; avisar('⚠️ Abriste el archivo con doble clic: las fotos no cargan así. Usa Live Server en VS Code.', true); }
+
+// tocar una foto → verla grande
+const visor = document.getElementById('visor'), rayo = new THREE.Raycaster(), p0 = {x:0,y:0};
+RENDER.domElement.addEventListener('pointerdown', e=>{ p0.x=e.clientX; p0.y=e.clientY; });
+RENDER.domElement.addEventListener('pointerup', e=>{
+  if(!introFin || Math.hypot(e.clientX-p0.x, e.clientY-p0.y) > 5) return;
+  rayo.setFromCamera(new THREE.Vector2(e.clientX/innerWidth*2-1, -(e.clientY/innerHeight)*2+1), CAMARA);
+  const hit = rayo.intersectObjects(grupoFotos.children, false)[0];
+  if(hit && hit.object.userData.url){ visor.querySelector('img').src = hit.object.userData.url; visor.classList.add('abierto'); }
+});
+visor.addEventListener('click', ()=> visor.classList.remove('abierto'));
+addEventListener('keydown', e=>{ if(e.key==='Escape') visor.classList.remove('abierto'); });
+
+/* ----- FRASES ----- */
+function spriteTexto(texto, morado){
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 160;
+  const x = c.getContext('2d');
+  x.font = 'italic 56px Georgia'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  x.shadowColor = morado ? '#9B7DFF' : '#7CFC98'; x.shadowBlur = 26;
+  x.fillStyle = morado ? '#E4DAFF' : '#C8F5D6';
+  x.fillText(texto, 512, 80);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:new THREE.CanvasTexture(c), transparent:true, opacity:.95 }));
+  sp.scale.set(30, 4.7, 1); return sp;
+}
+const frases = [];
+FRASES.forEach((t,i)=>{
+  const sp = spriteTexto(t, i%2===1), ang = Math.random()*Math.PI*2, r = 40 + Math.random()*40;
+  sp.position.set(Math.cos(ang)*r, (Math.random()-.5)*30, Math.sin(ang)*r);
+  sp.userData = { y0:sp.position.y, f:Math.random()*Math.PI*2, vel:.3+Math.random()*.5 };
+  frases.push(sp); satelites.add(sp);
+});
+
+/* ----- LAGARTIJAS animadas (8 cuadros: patas que caminan y cola que serpentea) ----- */
+function dibujarLagartija(ph, morado){
+  const c = document.createElement('canvas'); c.width = c.height = 256;
+  const x = c.getContext('2d'), N = 28, pts = [];
+  const cuerpo = '#43A047', claro = '#8BE3A5', mancha = morado ? '#B9A2FF' : '#E4DAFF';
+  x.lineCap = x.lineJoin = 'round';
+  for(let i=0;i<=N;i++){ const u=i/N; pts.push([205-u*178, 128+Math.sin(ph+u*5.2)*(3+u*20), u]); }
+  x.shadowColor = '#7CFC98'; x.shadowBlur = 16;
+  // patas (dos pares, alternadas)
+  x.strokeStyle = '#2E9E4F'; x.lineWidth = 7;
+  [[.2,0],[.58,Math.PI]].forEach(([u,off])=>{
+    const p = pts[Math.round(u*N)];
+    [-1,1].forEach(s=>{
+      const sw = Math.sin(ph+off+(s>0?Math.PI:0))*11;
+      x.beginPath(); x.moveTo(p[0],p[1]); x.lineTo(p[0]+sw*.5, p[1]+s*17); x.lineTo(p[0]+sw+7, p[1]+s*27); x.stroke();
+      x.lineWidth = 3; [-5,0,5].forEach(d=>{ x.beginPath(); x.moveTo(p[0]+sw+7,p[1]+s*27); x.lineTo(p[0]+sw+13,p[1]+s*(27+d)); x.stroke(); }); x.lineWidth = 7;
+    });
+  });
+  // cuerpo que se afina hacia la cola
+  for(let i=0;i<N;i++){
+    const a = pts[i], b = pts[i+1];
+    x.strokeStyle = cuerpo; x.lineWidth = 19*Math.pow(1-a[2],.7)+3;
+    x.beginPath(); x.moveTo(a[0],a[1]); x.lineTo(b[0],b[1]); x.stroke();
+  }
+  // espinas dorsales
+  x.strokeStyle = '#1B5E20'; x.lineWidth = 3;
+  for(let i=2;i<17;i+=2){ const a=pts[i]; x.beginPath(); x.moveTo(a[0],a[1]-8*(1-a[2])-2); x.lineTo(a[0]+3,a[1]-14*(1-a[2])-5); x.stroke(); }
+  // manchas suaves
+  x.shadowBlur = 0; x.fillStyle = mancha;
+  for(let i=3;i<20;i+=3){ const a=pts[i]; x.beginPath(); x.arc(a[0],a[1]-1,3.2*(1-a[2])+1,0,7); x.fill(); }
+  // cabeza
+  const h = pts[0];
+  x.fillStyle = claro; x.beginPath(); x.ellipse(h[0]+10,h[1],20,11,0,0,7); x.fill();
+  x.fillStyle = mancha; x.beginPath(); x.ellipse(h[0]+4,h[1]+5,9,3.5,0,0,7); x.fill();
+  x.fillStyle = '#052'; x.beginPath(); x.arc(h[0]+9,h[1]-5,3.6,0,7); x.fill();
+  x.fillStyle = '#fff'; x.beginPath(); x.arc(h[0]+10,h[1]-6,1.2,0,7); x.fill();
+  // lengüita
+  if(Math.sin(ph*2)>.55){ x.strokeStyle = '#C9B3FF'; x.lineWidth = 2; x.beginPath(); x.moveTo(h[0]+30,h[1]); x.lineTo(h[0]+40,h[1]); x.lineTo(h[0]+44,h[1]-3); x.moveTo(h[0]+40,h[1]); x.lineTo(h[0]+44,h[1]+3); x.stroke(); }
+  return new THREE.CanvasTexture(c);
+}
+const cuadros = [0,1].map(r=> Array.from({length:8}, (_,k)=> dibujarLagartija(k*Math.PI/4, r)));
+const iguanas = [];
+for(let i=0;i<20;i++){
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:cuadros[i%2][0], transparent:true }));
+  const tam = 7 + Math.random()*5; sp.scale.set(tam, tam, 1);
+  sp.userData = { ang:Math.random()*Math.PI*2, r:34+Math.random()*32, vel:.1+Math.random()*.15, y:(Math.random()-.5)*26,
+                  f:Math.random()*Math.PI*2, tipo:i%2 };
+  iguanas.push(sp); satelites.add(sp);
+}
+
+/* ----- CORAZONCITOS que suben ----- */
+function texMiniCorazon(){
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  x.shadowColor = '#B9A2FF'; x.shadowBlur = 10; x.fillStyle = '#D5C6FF'; x.beginPath();
+  x.moveTo(32,54); x.bezierCurveTo(4,34,10,10,32,22); x.bezierCurveTo(54,10,60,34,32,54); x.fill();
+  return new THREE.CanvasTexture(c);
+}
+const TMC = texMiniCorazon(), minis = [];
+for(let i=0;i<34;i++){
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map:TMC, transparent:true, opacity:.8, blending:THREE.AdditiveBlending, depthWrite:false }));
+  const a = Math.random()*Math.PI*2, r = 20+Math.random()*60, s = 1+Math.random()*1.6;
+  sp.scale.set(s,s,1); sp.position.set(Math.cos(a)*r, Math.random()*50-25, Math.sin(a)*r);
+  sp.userData = { v:.8+Math.random()*1.4, a, r, ph:Math.random()*6 };
+  minis.push(sp); satelites.add(sp);
+}
+
+/* ============================================================
+   ESTRELLAS (verdes y moradas)
+   ============================================================ */
+function nubePuntos(n, radio, colores, tam){
+  const pos = new Float32Array(n*3), col = new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    const r = radio*Math.cbrt(Math.random()), th = Math.random()*Math.PI*2, ph = Math.acos(2*Math.random()-1);
+    pos[i*3] = r*Math.sin(ph)*Math.cos(th); pos[i*3+1] = r*Math.cos(ph)*.6; pos[i*3+2] = r*Math.sin(ph)*Math.sin(th);
+    const c = colores[Math.floor(Math.random()*colores.length)]; col[i*3]=c.r; col[i*3+1]=c.g; col[i*3+2]=c.b;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(pos,3)); g.setAttribute('color', new THREE.BufferAttribute(col,3));
+  return new THREE.Points(g, new THREE.PointsMaterial({ size:tam, vertexColors:true, transparent:true, opacity:.9, depthWrite:false, blending:THREE.AdditiveBlending }));
+}
+const paleta = [0x7CFC98,0xC8E6C9,0x43A047,0xE8FFF0,0xB9A2FF,0xE4DAFF].map(h=>new THREE.Color(h));
+ESCENA.add(nubePuntos(2600, 420, paleta, 1.5));
+ESCENA.add(nubePuntos(700, 180, paleta, 2.2));
+
+/* ============================================================
+   INTRO + ANIMACIÓN
+   ============================================================ */
+const INTRO = 5.4; let introFin = false, salto = 0;
+const uiEl = document.getElementById('ui'), introEl = document.getElementById('intro');
+addEventListener('pointerdown', ()=>{ if(!introFin) salto = INTRO; });
+setTimeout(()=> introEl.classList.add('fuera'), 2400);
+
+const reloj = new THREE.Clock();
+function latido(t){
+  const p = (t*1.15)%1;
+  return 1 + .075*Math.exp(-Math.pow((p-.08)*13,2)) + .05*Math.exp(-Math.pow((p-.27)*13,2));
+}
+function animar(){
+  requestAnimationFrame(animar);
+  const t = reloj.getElapsedTime(), ti = Math.min(t+salto, INTRO);
+
+  // corazón: nace, crece con rebote y empieza a latir
+  const esc = Math.max(.001, easeElastic(clamp((ti-.7)/2)));
+  const beat = ti>2.8 ? latido(t) : 1;
+  grupoCorazon.scale.setScalar(esc*beat);
+  grupoCorazon.rotation.y = t*.25;
+  const flota = Math.sin(t*.8)*1.2;
+  grupoCorazon.position.y = flota;
+  const semilla = clamp(ti/.7);
+  brilloV.position.y = brilloR.position.y = flota; brilloR.position.x = Math.sin(t*.7)*1.5;
+  brilloV.scale.setScalar((10 + 38*easeBack(clamp((ti-.4)/1.6)))*(1+(beat-1)*1.5)*semilla);
+  brilloR.scale.setScalar((6 + 24*easeBack(clamp((ti-.6)/1.6)))*(1+(beat-1)*1.8)*semilla);
+  luzCorazon.position.y = 6 + flota; luzCorazon.intensity = 2.4*clamp(ti/1.5)*(1+(beat-1)*2);
+  destellos.material.opacity = .45 + Math.sin(t*3)*.15;
+  anillo.rotation.z = t*.1; anillo2.rotation.z = -t*.08;
+  anillo.scale.setScalar(easeBack(clamp((ti-1.6)/1.6))+.001); anillo2.scale.setScalar(easeBack(clamp((ti-1.9)/1.6))+.001);
+
+  // ondas de choque
+  ondas.forEach((o,i)=>{
+    const p = clamp((ti-1.3-i*.35)/2.2); o.visible = p>0 && p<1;
+    o.scale.setScalar(1+p*16); o.material.opacity = (1-p)*.8;
+  });
+
+  // satélites aparecen tras el corazón
+  satelites.scale.setScalar(Math.max(.001, easeBack(clamp((ti-2.9)/1.9))));
+  grupoFotos.rotation.y = t*.08;
+  // los marcos siempre miran hacia ti
+  const qp = grupoFotos.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(CAMARA.quaternion);
+  for(const f of grupoFotos.children) f.quaternion.copy(qp);
+  for(const f of frases) f.position.y = f.userData.y0 + Math.sin(t*f.userData.vel + f.userData.f)*2.4;
+  for(const ig of iguanas){
+    const d = ig.userData;
+    d.ang += d.vel*.008;
+    ig.position.set(Math.cos(d.ang)*d.r, d.y + Math.sin(t*.6+d.f)*3, Math.sin(d.ang)*d.r);
+    ig.material.map = cuadros[d.tipo][Math.floor(t*9 + d.f*4) % 8];
+    ig.material.rotation = Math.sin(t*.9+d.f)*.12;
+  }
+  for(const m of minis){
+    const d = m.userData; d.ph += .004*d.v;
+    m.position.y += .02*d.v; if(m.position.y > 28) m.position.y = -28;
+    m.position.x = Math.cos(d.a + d.ph)*d.r; m.position.z = Math.sin(d.a + d.ph)*d.r;
+    m.material.opacity = .35 + Math.sin(t*2+d.a)*.3;
+  }
+
+  // cámara: vuelo en espiral hacia el corazón
+  if(!introFin){
+    const e = easeInOut(clamp((ti-.2)/4.8)), a = (1-e)*1.8, d = lerp(215,46,e);
+    CAMARA.position.set(Math.sin(a)*d, lerp(60,14,e), Math.cos(a)*d);
+    CAMARA.lookAt(0, flota*.5, 0);
+    if(ti >= 3.4) uiEl.classList.add('visible');
+    if(ti >= INTRO){ introFin = true; introEl.classList.add('fuera'); uiEl.classList.add('visible'); CONTROLES.autoRotate = true; }
+  } else CONTROLES.update();
+
+  RENDER.render(ESCENA, CAMARA);
+}
+animar();
+
+/* ============================================================
+   🎵 MÚSICA
+   ============================================================ */
+const VOLUMEN = 0.6;           // de 0 a 1
+
+const audio = new Audio(MUSICA);
+audio.loop = true; audio.volume = VOLUMEN; audio.preload = 'auto';
+const btnMusica = document.getElementById('btnMusica');
+let pausadaPorUsuario = false;
+
+function iniciarMusica(){
+  if(pausadaPorUsuario) return;
+  audio.play().then(()=>{
+    btnMusica.textContent = '🔊';
+    ['pointerdown','keydown','touchstart'].forEach(ev=> removeEventListener(ev, iniciarMusica));
+  }).catch(()=>{ /* espera a la siguiente interacción */ });
+}
+// intenta sonar ya; si el navegador lo bloquea, arranca con el primer toque/tecla
+iniciarMusica();
+['pointerdown','keydown','touchstart'].forEach(ev=> addEventListener(ev, iniciarMusica));
+
+btnMusica.addEventListener('pointerdown', e=> e.stopPropagation()); // no salta la intro al tocarlo
+btnMusica.addEventListener('click', ()=>{
+  if(audio.paused){ pausadaPorUsuario = false; audio.play(); btnMusica.textContent = '🔊'; }
+  else { pausadaPorUsuario = true; audio.pause(); btnMusica.textContent = '🔇'; }
+});
+
+// ⏩ adelantar la canción
+const btnAdelantar = document.getElementById('btnAdelantar');
+const SALTO_SEG = 10;   // cuántos segundos adelanta cada toque
+btnAdelantar.addEventListener('pointerdown', e=> e.stopPropagation());
+btnAdelantar.addEventListener('click', ()=>{
+  const dur = audio.duration;
+  if(isFinite(dur) && audio.currentTime + SALTO_SEG >= dur) audio.currentTime = 0;
+  else audio.currentTime += SALTO_SEG;
+});
+
+
+</script>
+</body>
+</html>
